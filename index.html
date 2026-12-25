@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8d81f">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="apple-touch-icon.png" type="image/png" sizes="180x180">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Experimento Lólico y Oceánico · Cuevas del Pino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Colours taken from the Cuevas del Pino logo: sun yellow, palm lavender, lettering indigo. */
+  :root {
+    --sun: #f8d81f;
+    --sun-soft: #fdf1a6;
+    --palm: #9b9ecf;
+    --palm-soft: #e6e7f5;
+    --ink: #2f2a85;
+    --ink-soft: #57539c;
+    --paper: #fffdf3;
+    --card: #ffffff;
+    --line: #dcdcef;
+    --error: #b42318;
+    --radius: 18px;
+    --shadow: 0 10px 30px rgba(47, 42, 133, 0.16);
+    --display: Fredoka, Poppins, system-ui, sans-serif;
+    --panel-w: 360px;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font: 400 14px/1.45 Poppins, system-ui, sans-serif; color: var(--ink);
+    background: var(--paper);
+    background-image: radial-gradient(circle at 12% 8%, var(--sun-soft) 0, transparent 38%),
+                      radial-gradient(circle at 88% 92%, var(--palm-soft) 0, transparent 42%);
+    -webkit-tap-highlight-color: transparent;
+  }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  /* ---------------------------------------------------------------- layout */
+  .app { display: grid; grid-template-columns: 1fr var(--panel-w); grid-template-rows: auto 1fr; height: 100dvh; }
+  header {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 12px;
+    padding: 10px 20px; border-bottom: 2px solid var(--line); background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(6px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; background: #fff; border: 2px solid var(--sun); flex: none; }
+  .brand h1 { margin: 0; font: 600 21px/1.1 var(--display); letter-spacing: 0.2px; }
+  .brand p { margin: 0; font-size: 12px; color: var(--ink-soft); }
+  .progress-wrap { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 150px; font: 500 12px var(--display); color: var(--ink-soft); }
+  progress { appearance: none; width: 140px; height: 10px; border: 0; border-radius: 99px; background: var(--palm-soft); overflow: hidden; }
+  progress::-webkit-progress-bar { background: var(--palm-soft); border-radius: 99px; }
+  progress::-webkit-progress-value { background: linear-gradient(90deg, var(--palm), var(--ink)); border-radius: 99px; }
+  progress::-moz-progress-bar { background: linear-gradient(90deg, var(--palm), var(--ink)); border-radius: 99px; }
+
+  #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #stage.drop::after {
+    content: 'Suelta la foto aquí'; position: absolute; inset: 14px; display: grid; place-items: center;
+    border: 4px dashed var(--ink); border-radius: var(--radius); background: rgba(253, 241, 166, 0.85);
+    font: 600 22px var(--display);
+  }
+  /* The drawing fills the whole stage. */
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* ---------------------------------------------------------------- toolbar */
+  .toolbar {
+    position: absolute; left: 50%; bottom: calc(18px + var(--safe-b)); transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 8px; border-radius: 99px; background: var(--card);
+    box-shadow: var(--shadow); border: 2px solid var(--line); max-width: calc(100% - 24px);
+  }
+  .tool {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 64px; min-height: 56px; padding: 6px 10px; border: 0; border-radius: 99px;
+    background: transparent; color: var(--ink); font: 500 12px/1 var(--display); cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .tool svg { width: 24px; height: 24px; }
+  .tool:hover:not(:disabled) { background: var(--palm-soft); }
+  .tool:active:not(:disabled) { transform: scale(0.94); }
+  .tool:disabled { color: #8a88b4; cursor: default; }
+  .tool.primary { background: var(--sun); min-width: 84px; }
+  .tool.primary:hover { background: #f2cd00; }
+  .tool[aria-pressed="true"] { background: var(--palm); }
+  #open-panel { display: none; }
+
+  /* ---------------------------------------------------------------- panel */
+  #panel { display: flex; flex-direction: column; min-height: 0; background: var(--card); border-left: 2px solid var(--line); }
+  .panel-head { display: none; }
+  .panel-body { overflow-y: auto; padding: 14px 16px 24px; overscroll-behavior: contain; }
+
+  details { border: 2px solid var(--line); border-radius: var(--radius); margin-bottom: 12px; background: #fff; }
+  details[open] { border-color: var(--palm); }
+  summary {
+    display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none;
+    font: 600 16px var(--display);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary .emoji { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sun-soft); font-size: 17px; }
+  summary::after { content: ''; margin-left: auto; width: 10px; height: 10px; border: solid var(--ink); border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform 0.2s; }
+  details[open] summary::after { transform: rotate(-135deg); }
+  .section { padding: 2px 14px 14px; }
+
+  .field { display: block; margin-bottom: 16px; }
+  .field-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 500; }
+  output { min-width: 42px; padding: 2px 8px; border-radius: 99px; background: var(--palm-soft); text-align: center; font: 600 12px var(--display); }
+
+  /* Range: chunky track and a sun-coloured thumb, easy to grab on touch screens. */
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 99px; background: var(--palm-soft); }
+  input[type=range]::-moz-range-track { height: 10px; border-radius: 99px; background: var(--palm-soft); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border-radius: 50%; background: var(--sun); border: 3px solid var(--ink); }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--sun); border: 3px solid var(--ink); }
+
+  .seed { display: flex; gap: 8px; }
+  input[type=number] {
+    flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 2px solid var(--line); border-radius: 14px;
+    font: 600 16px var(--display); color: var(--ink); background: #fff;
+  }
+  input[type=number]:focus { border-color: var(--palm); outline: none; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px;
+    border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink);
+    font: 600 14px var(--display); cursor: pointer; transition: background 0.15s, transform 0.1s;
+  }
+  .btn:hover { background: var(--sun-soft); }
+  .btn:active { transform: scale(0.97); }
+  .btn.ghost { border-color: var(--line); }
+  .btn.full { width: 100%; }
+  .btn-row { display: grid; gap: 8px; }
+
+  /* Palettes as chips that show their own colours. */
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chip { position: relative; display: block; cursor: pointer; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span {
+    display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 2px solid var(--line); border-radius: 14px;
+    font: 500 13px var(--display); transition: border-color 0.15s, background 0.15s;
+  }
+  .chip i { display: flex; height: 18px; border-radius: 8px; overflow: hidden; }
+  .chip i b { flex: 1; }
+  .chip input:checked + span { border-color: var(--ink); background: var(--sun-soft); }
+  .chip input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .color { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; font-weight: 500; }
+  input[type=color] { width: 36px; height: 36px; padding: 0; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px var(--line); background: none; cursor: pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+  input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+
+  /* Layers and options as switches. */
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 500; }
+  .switch input { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 50px; height: 30px; margin: 0; border-radius: 99px; background: var(--line); cursor: pointer; transition: background 0.2s; }
+  .switch input::after { content: ''; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.2s; }
+  .switch input:checked { background: var(--ink); }
+  .switch input:checked::after { transform: translateX(20px); background: var(--sun); }
+
+  .dropzone {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 12px; text-align: center;
+    border: 3px dashed var(--palm); border-radius: var(--radius); background: var(--palm-soft); cursor: pointer;
+    font: 600 15px var(--display); transition: background 0.15s;
+  }
+  .dropzone:hover { background: var(--sun-soft); }
+  .dropzone small { font: 400 12px Poppins, sans-serif; color: var(--ink-soft); }
+  .dropzone:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+  #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .note { margin: 10px 0 0; color: var(--ink-soft); font-size: 12px; }
+  .note.error { color: var(--error); font-weight: 500; }
+  #original { margin-top: 10px; }
+
+  .backdrop { display: none; }
+
+  /* ---------------------------------------------------------------- mobile */
+  @media (max-width: 899px) {
+    .app { display: flex; flex-direction: column; height: 100dvh; }
+    header { flex: none; padding: 8px 14px; }
+    .brand img { width: 40px; height: 40px; }
+    .brand h1 { font-size: 15px; line-height: 1.15; }
+    .brand p { display: none; }
+    .progress-wrap { min-width: 0; }
+    .progress-wrap span { display: none; }
+    progress { width: 90px; }
+    #stage { flex: 1; }
+    .toolbar { position: fixed; z-index: 3; gap: 2px; padding: 6px; }
+    .tool { min-width: 52px; padding: 6px 6px; font-size: 11px; }
+    .tool.primary { min-width: 66px; }
+    #open-panel { display: flex; }
+
+    #panel {
+      position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 86dvh;
+      border: 0; border-radius: 24px 24px 0 0; box-shadow: 0 -10px 40px rgba(47, 42, 133, 0.25);
+      transform: translateY(105%); visibility: hidden;
+      transition: transform 0.28s ease, visibility 0s 0.28s;
+    }
+    .sheet-open #panel { transform: none; visibility: visible; transition: transform 0.28s ease; }
+    .panel-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px 6px; border-bottom: 2px solid var(--line); }
+    .panel-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 44px; height: 5px; margin-left: -22px; border-radius: 99px; background: var(--line); }
+    .panel-head h2 { margin: 10px 0 0; font: 600 19px var(--display); }
+    #close-panel { margin: 10px 0 0 auto; width: 44px; height: 44px; padding: 0; border-radius: 50%; border-color: var(--line); font-size: 22px; }
+    .panel-body { padding-bottom: calc(24px + var(--safe-b)); }
+
+    .backdrop { display: block; position: fixed; inset: 0; z-index: 4; background: rgba(47, 42, 133, 0.35); opacity: 0; pointer-events: none; transition: opacity 0.28s; }
+    .sheet-open .backdrop { opacity: 1; pointer-events: auto; }
+  }
+  @media (max-width: 380px) {
+    .tool { min-width: 46px; }
+    .tool span { font-size: 10px; }
+  }
+  /* Popup with a cheeky line when the composition is finished. */
+  .cheer-wrap {
+    position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px;
+    background: rgba(47, 42, 133, 0.35);
+  }
+  .cheer {
+    width: min(380px, 100%); padding: 26px 22px 20px; text-align: center; background: #fff;
+    border: 4px solid var(--sun); border-radius: 28px; box-shadow: var(--shadow);
+    animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
+  .cheer-emoji { font-size: 54px; line-height: 1; animation: wiggle 1.2s ease-in-out 0.3s 2; }
+  .cheer h2 { margin: 12px 0 8px; font: 600 22px var(--display); }
+  .cheer p { margin: 0 0 20px; font-size: 16px; line-height: 1.5; }
+  .cheer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn.primary { background: var(--sun); }
+  .btn.primary:hover { background: #f2cd00; }
+  @keyframes pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand">
+      <img src="LOGO-del-pino.png" alt="Cuevas del Pino">
+      <div>
+        <h1>Experimento Lólico y Oceánico</h1>
+        <p>Crea tu propia vista de pájaro de Cuevas del Pino</p>
+      </div>
+    </div>
+    <div class="progress-wrap">
+      <span id="progress-text">0 %</span>
+      <progress id="progress" max="1" value="0" aria-label="Progreso del dibujo"></progress>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="c" role="img" aria-label="Variación de Cuevas del Pino"></canvas>
+
+    <nav class="toolbar" aria-label="Acciones">
+      <button type="button" class="tool" id="toggle"><span class="icon" aria-hidden="true"></span><span class="label">Pausar</span></button>
+      <button type="button" class="tool" id="finish">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l8 7-8 7V5zM19 5v14"/></svg>
+        <span>Final</span>
+      </button>
+      <button type="button" class="tool primary" id="new">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/></svg>
+        <span>Nueva</span>
+      </button>
+      <button type="button" class="tool" id="save">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        <span>Guardar</span>
+      </button>
+      <button type="button" class="tool" id="sound" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/></svg>
+        <span class="label">Sonido</span>
+      </button>
+      <button type="button" class="tool" id="open-panel" aria-controls="panel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+  </main>
+
+  <div class="backdrop" id="backdrop"></div>
+
+  <form id="panel" aria-label="Ajustes">
+    <div class="panel-head">
+      <h2>Ajustes</h2>
+      <button type="button" class="btn" id="close-panel" aria-label="Cerrar ajustes">×</button>
+    </div>
+    <div class="panel-body">
+      <details open>
+        <summary><span class="emoji" aria-hidden="true">📷</span>Tu foto</summary>
+        <div class="section">
+          <label class="dropzone">
+            <input type="file" id="file" accept="image/*">
+            Sube una foto
+            <small>o arrástrala al lienzo</small>
+          </label>
+          <button type="button" class="btn ghost full" id="original" hidden>Volver a Cuevas del Pino</button>
+          <p class="note" id="status" role="status">La imagen no sale de tu navegador.</p>
+        </div>
+      </details>
+
+      <details open>
+        <summary><span class="emoji" aria-hidden="true">🎨</span>Colores</summary>
+        <div class="section">
+          <div class="field" data-only="estate">
+            <div class="field-title" id="palette-title">Paleta</div>
+            <div class="chips" id="palettes" role="radiogroup" aria-labelledby="palette-title"></div>
+          </div>
+          <div class="colors">
+            <label class="color"><input type="color" name="background"> Fondo</label>
+            <label class="color"><input type="color" name="ink"> Líneas</label>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary><span class="emoji" aria-hidden="true">🌱</span>Composición</summary>
+        <div class="section">
+          <label class="field">
+            <span class="field-title">Semilla</span>
+            <span class="seed">
+              <input type="number" name="seed" min="0" step="1" inputmode="numeric">
+              <button type="button" class="btn" id="dice" aria-label="Semilla al azar">🎲</button>
+            </span>
+          </label>
+          <div id="sliders"></div>
+        </div>
+      </details>
+
+      <details>
+        <summary><span class="emoji" aria-hidden="true">🌳</span>Capas</summary>
+        <div class="section" id="layers"></div>
+      </details>
+
+      <!-- Kept for later versions. -->
+      <details hidden>
+        <summary><span class="emoji" aria-hidden="true">⚙️</span>Más opciones</summary>
+        <div class="section">
+          <label class="switch">Saltar siempre al final <input type="checkbox" id="instant"></label>
+          <div class="btn-row" style="margin-top: 10px">
+            <button type="button" class="btn full" id="copy"><span class="label">Copiar configuración</span></button>
+            <button type="button" class="btn ghost full" id="reset">Volver a los valores originales</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </form>
+
+  <div class="cheer-wrap" id="cheer" hidden>
+    <div class="cheer" role="dialog" aria-modal="true" aria-labelledby="cheer-title" aria-describedby="cheer-text">
+      <div class="cheer-emoji" id="cheer-emoji" aria-hidden="true">🎉</div>
+      <h2 id="cheer-title">¡Composición terminada!</h2>
+      <p id="cheer-text"></p>
+      <div class="cheer-actions">
+        <button type="button" class="btn" id="cheer-close">Cerrar</button>
+        <button type="button" class="btn primary" id="cheer-again">¡Otra!</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module">
+import { createCuevasDelPino, DEFAULTS } from './cuevas-del-pino.js';
+import { createScene } from './analizar-imagen.js';
+import { createAmbience } from './ambiente-sonoro.js';
+
+// Add palettes here to try them; lands left out keep the original colours.
+const PALETTES = {
+  Original: {},
+  'Verano seco': {
+    meadow: ['#c2ad62', '#b59e55', '#cdbb78', '#a8924c', '#d6c688', '#b8a868'],
+    field: ['#b8a050', '#c6b064', '#a89246'],
+    lawn: ['#94a055', '#a3ad64', '#868f4a'],
+    dry: ['#cbb380', '#d6c294', '#bba26e']
+  },
+  'Otoño': {
+    meadow: ['#a08a48', '#8f7a3c', '#b39a54', '#7f7a3e', '#c0a862'],
+    wood: ['#4a3a26', '#57432a', '#3e3222'],
+    field: ['#8a6a44', '#9a7850', '#7a5c3a'],
+    lawn: ['#8c9450', '#7c8446', '#a09a58'],
+    trees: ['#8a4a26', '#a8622c', '#6e4a2a', '#c08a3a', '#5a5a34', '#75522e']
+  },
+  Tinta: {
+    meadow: ['#d8d5cd', '#cbc8bf', '#e3e0d9', '#bdbab1'],
+    dry: ['#e6e3dc', '#dcd9d1'],
+    wood: ['#6a6862', '#5a5852', '#7a7871'],
+    lawn: ['#c4c1b8', '#b4b1a8'],
+    sand: ['#efece6', '#e8e5de'],
+    field: ['#b0ada4', '#a29f97'],
+    trees: ['#3a3935', '#4a4944', '#5b5a54', '#2e2d2a']
+  }
+};
+// Colours shown on each palette chip; lands a palette leaves out show the original.
+const ORIGINAL_SWATCH = { meadow: '#6c963c', dry: '#aca86c', wood: '#34402a', lawn: '#7ea250', sand: '#d6c39c' };
+const swatch = palette => Object.entries(ORIGINAL_SWATCH).map(([land, c]) => palette[land]?.[0] ?? c);
+
+// Starting values of the lab, over the piece's DEFAULTS.
+const LAB_DEFAULTS = { stepsPerSecond: 50, maxCracks: 80 };
+const SLIDERS = [
+  ['stepsPerSecond', 'Velocidad', 5, 120, 5],
+  ['maxCracks', 'Número de líneas', 20, 800, 20],
+  ['inkStrength', 'Intensidad de línea', 0, 4, 0.1],
+  ['grainAlpha', 'Opacidad de la arena', 0.02, 0.6, 0.02],
+  ['treeDensity', 'Árboles', 0, 2, 0.1],
+  ['flowerFields', 'Campos de flores', 0, 16, 1, 'estate'],
+  ['flowerDensity', 'Densidad de flores', 0, 3, 0.1, 'estate'],
+  ['fidelity', 'Fidelidad al color de la foto', 0, 1, 0.05, 'scene']
+];
+const LAYERS = {
+  paths: ['Caminos', 'estate'], buildings: ['Edificios y piscina', 'estate'],
+  garden: ['Setos, palmeras y estanque', 'estate'], trees: ['Árboles y jaras'], flowers: ['Flores', 'estate'],
+  contours: ['Contornos de la foto', 'scene'], details: ['Objetos pequeños', 'scene']
+};
+const ICONS = {
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 001.5.86l12-7.5a1 1 0 000-1.72l-12-7.5A1 1 0 007 4.5z"/></svg>',
+  done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+};
+
+const $ = id => document.getElementById(id);
+const form = $('panel'), f = form.elements;
+const newSeed = () => Math.floor(Math.random() * 1e6);
+
+$('palettes').innerHTML = Object.entries(PALETTES).map(([name, p]) =>
+  `<label class="chip"><input type="radio" name="palette" value="${name}"><span><i>${swatch(p).map(c => `<b style="background:${c}"></b>`).join('')}</i>${name}</span></label>`).join('');
+$('sliders').innerHTML = SLIDERS.map(([k, text, min, max, step, only = 'both']) =>
+  `<label class="field" data-only="${only}"><span class="field-title">${text}<output id="${k}-value"></output></span><input type="range" name="${k}" min="${min}" max="${max}" step="${step}"></label>`).join('') +
+  `<label class="field" data-only="scene"><span class="field-title">Zonas de color<output id="colors-value"></output></span><input type="range" id="colors" min="3" max="16" step="1" value="8"></label>`;
+$('layers').innerHTML = Object.entries(LAYERS).map(([k, [text, only = 'both']]) =>
+  `<label class="switch" data-only="${only}">${text} <input type="checkbox" name="${k}"></label>`).join('');
+
+function showValues() {
+  for (const [k] of SLIDERS) $(k + '-value').textContent = f[k].value;
+  $('colors-value').textContent = $('colors').value;
+}
+
+function fill(config) {
+  const c = { ...DEFAULTS, ...LAB_DEFAULTS, ...config };
+  f.seed.value = c.seed ?? newSeed();
+  for (const [k] of SLIDERS) f[k].value = c[k] ?? 8;   // the original draws 6 to 9 flower fields
+  f.background.value = c.background;
+  f.ink.value = c.ink;
+  const match = Object.keys(PALETTES).find(n => JSON.stringify(PALETTES[n]) === JSON.stringify(c.palettes));
+  f.palette.value = match || 'Original';
+  const layers = { ...DEFAULTS.layers, ...c.layers };
+  for (const k of Object.keys(LAYERS)) f[k].checked = layers[k];
+  showValues();
+}
+
+function read() {
+  const config = { seed: Number(f.seed.value) || 0 };
+  for (const [k] of SLIDERS) config[k] = Number(f[k].value);
+  config.background = f.background.value;
+  config.ink = f.ink.value;
+  config.palettes = PALETTES[f.palette.value] ?? {};
+  config.layers = Object.fromEntries(Object.keys(LAYERS).map(k => [k, f[k].checked]));
+  return config;
+}
+
+// What "Copiar configuración" gives: the options of the piece or, with a picture,
+// the props of the Next.js component.
+function settings() {
+  const config = read();
+  if (!picture) return config;
+  for (const k of ['flowerFields', 'flowerDensity', 'palettes']) delete config[k];
+  config.layers = Object.fromEntries(['trees', 'contours', 'details'].map(k => [k, config.layers[k]]));
+  return { src: '/' + picture.file.name, colors: Number($('colors').value), options: config };
+}
+
+// The variation lives in the address, so it survives a reload and can be bookmarked.
+function fromAddress() {
+  try { return JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch { return {}; }
+}
+
+// The drawing takes the size of the stage; the estate keeps clear of the toolbar.
+// Capped in pixels so very large screens stay fluid (CSS scales it up).
+const MAX_PIXELS = 2.4e6;
+function frameSize() {
+  const stage = $('stage').getBoundingClientRect(), bar = document.querySelector('.toolbar').getBoundingClientRect();
+  const k = Math.min(1, Math.sqrt(MAX_PIXELS / Math.max(1, stage.width * stage.height)));
+  const pad = (mobile.matches ? 12 : 24) * k;
+  return {
+    width: Math.max(80, Math.round(stage.width * k)),
+    height: Math.max(80, Math.round(stage.height * k)),
+    inset: { top: pad, left: pad, right: pad, bottom: (stage.bottom - bar.top) * k + pad }
+  };
+}
+const mobile = matchMedia('(max-width: 899px)');
+let size = frameSize();
+
+// The box a picture is analysed in: the room left for it in the stage, capped
+// in pixels because the analysis is the slow part.
+const MAX_SCENE_PIXELS = 9e5;
+function fitBox() {
+  const i = size.inset, w = size.width - i.left - i.right, h = size.height - i.top - i.bottom;
+  const k = Math.min(1, Math.sqrt(MAX_SCENE_PIXELS / Math.max(1, w * h)));
+  return { width: w * k, height: h * k };
+}
+
+fill(fromAddress());
+const canvas = $('c');
+const piece = createCuevasDelPino(canvas, {
+  ...read(),
+  ...size,
+  onProgress: p => {
+    $('progress').value = p;
+    $('progress-text').textContent = Math.round(p * 100) + ' %';
+  },
+  onFinish: () => { updateToggle(); cheer(); }
+});
+
+function updateToggle() {
+  const state = piece.finished ? 'done' : piece.running ? 'pause' : 'play';
+  $('toggle').disabled = $('finish').disabled = piece.finished;
+  $('toggle').querySelector('.icon').innerHTML = ICONS[state];
+  $('toggle').querySelector('.label').textContent = { done: 'Listo', pause: 'Pausar', play: 'Seguir' }[state];
+}
+
+// The picture in use, if any: { file, scene }. It is not kept in the address.
+let picture = null;
+
+function showMode() {
+  const mode = picture ? 'scene' : 'estate';
+  for (const el of document.querySelectorAll('[data-only]')) el.hidden = el.dataset.only !== 'both' && el.dataset.only !== mode;
+  $('original').hidden = !picture;
+}
+
+function status(text, error = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', error);
+}
+
+let request = 0;
+async function usePicture(file) {
+  const id = ++request;
+  status('Analizando la imagen…');
+  await new Promise(r => setTimeout(r, 30));   // let the message show
+  try {
+    const scene = await createScene(file, { colors: Number($('colors').value), fit: fitBox() });
+    if (id !== request) return;                // a newer picture was chosen meanwhile
+    picture = { file, scene };
+    status(`${file.name}. No sale de tu navegador.`);
+    showMode();
+    apply();
+  } catch {
+    if (id === request) status('No se ha podido leer la imagen. Prueba con JPG, PNG o WebP.', true);
+  }
+}
+
+function apply() {
+  $('cheer').hidden = true;   // a new composition is on its way
+  const config = read();
+  history.replaceState(null, '', '#' + encodeURIComponent(JSON.stringify(config)));
+  $('progress').value = 0;
+  $('progress-text').textContent = '0 %';
+  piece.restart({ ...config, ...size, scene: picture?.scene ?? null });
+  if ($('instant').checked) piece.finish();
+  updateToggle();
+}
+
+// ------------------------------------------------------------ settings sheet (mobile)
+
+const app = $('app');
+
+function setSheet(open, { focus = true } = {}) {
+  app.classList.toggle('sheet-open', open);
+  $('open-panel').setAttribute('aria-expanded', String(open));
+  // Closed on mobile, the sheet is off screen: keep it out of tab order and screen readers.
+  form.inert = mobile.matches && !open;
+  if (!focus) return;
+  if (open) $('close-panel').focus();
+  else $('open-panel').focus();
+}
+$('open-panel').addEventListener('click', () => setSheet(true));
+$('close-panel').addEventListener('click', () => setSheet(false));
+$('backdrop').addEventListener('click', () => setSheet(false));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('cheer').hidden) closeCheer();
+  else if (app.classList.contains('sheet-open')) setSheet(false);
+});
+
+// ------------------------------------------------------------ finish popup
+
+// Cheeky lines for children of 5 to 12: a little sarcasm, never mean.
+const CHEERS = [
+  ['🧹', 'Ha costado menos que ordenar tu habitación. Bueno, eso tampoco era muy difícil.'],
+  ['🍪', 'Los árboles han crecido más rápido que tú esperando la merienda.'],
+  ['🐦', 'Los pájaros dicen que está muy bien, pero que falta un columpio.'],
+  ['🎨', '¡Tachán! Si lo enseñas en clase, di que lo has pintado tú. Nosotros no diremos nada.'],
+  ['🐑', 'Paisaje terminado. Las ovejas siguen buscando dónde aparcar.'],
+  ['😤', 'Miles de líneas y ni una sola pataleta. Aprende, aprende.'],
+  ['🌳', 'Las encinas te ponen un 10. Las jaras, un 9 y medio, que son muy exigentes.'],
+  ['🎒', 'Más ordenado que tu mochila un lunes por la mañana.'],
+  ['🐜', 'Las hormigas piden que la próxima vez lo hagamos un poquito más pequeño.'],
+  ['🐄', 'Si ves una vaca, avísanos: nosotros no la hemos dibujado.'],
+  ['🦸', 'Has esperado sin tocar nada. Eso sí que es un superpoder.'],
+  ['📚', 'Ha tardado menos que tus deberes de mates. Aunque eso no es decir mucho.'],
+  ['☀️', 'El sol dice que él lo habría hecho más amarillo, pero es un presumido.'],
+  ['🦖', 'Ni un solo dinosaurio a la vista. Qué raro, con lo que les gusta el campo.'],
+  ['🌊', '¿El océano? Lo hemos buscado por todas partes. Se habrá ido de vacaciones.'],
+  ['🦟', 'Este campo es tan bonito que hasta los mosquitos quieren mudarse. Qué pena.'],
+  ['🛤️', 'Los caminos ya llevan a algún sitio. A la merienda, esperamos.'],
+  ['🐌', 'Un caracol lo habría hecho igual de bien. En unos tres años.'],
+  ['🧦', 'Obra terminada. Ahora, a buscar el calcetín que perdiste en 2023.'],
+  ['🏆', 'Premio al mejor paisaje del mundo. Bueno, de esta pantalla. Bueno, de esta tarde.']
+];
+let lastCheer = -1;
+
+function cheer() {
+  let i;
+  do i = Math.floor(Math.random() * CHEERS.length); while (i === lastCheer);
+  lastCheer = i;
+  $('cheer-emoji').textContent = CHEERS[i][0];
+  $('cheer-text').textContent = CHEERS[i][1];
+  $('cheer').hidden = false;
+  $('cheer-again').focus();
+}
+function closeCheer() {
+  $('cheer').hidden = true;
+  $('new').focus();
+}
+$('cheer-close').addEventListener('click', closeCheer);
+$('cheer').addEventListener('click', e => { if (e.target === e.currentTarget) closeCheer(); });
+$('cheer-again').addEventListener('click', () => { closeCheer(); $('new').click(); });
+mobile.addEventListener('change', () => setSheet(false, { focus: false }));
+setSheet(false, { focus: false });
+
+// ------------------------------------------------------------ events
+
+form.addEventListener('submit', e => e.preventDefault());
+form.addEventListener('input', showValues);
+form.addEventListener('change', e => { if (e.target.name) apply(); });
+$('instant').addEventListener('change', e => { if (e.target.checked && !piece.finished) { piece.finish(); updateToggle(); } });
+$('toggle').addEventListener('click', () => { if (piece.running) piece.pause(); else piece.start(); updateToggle(); });
+$('finish').addEventListener('click', () => { piece.finish(); updateToggle(); });
+$('file').addEventListener('change', e => { if (e.target.files[0]) { usePicture(e.target.files[0]); setSheet(false, { focus: false }); } });
+$('colors').addEventListener('change', () => { if (picture) usePicture(picture.file); });
+$('original').addEventListener('click', () => {
+  request++;
+  picture = null;
+  $('file').value = '';
+  status('La imagen no sale de tu navegador.');
+  showMode();
+  apply();
+});
+document.addEventListener('dragover', e => { e.preventDefault(); $('stage').classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('stage').classList.remove('drop'); });
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  $('stage').classList.remove('drop');
+  if (e.dataTransfer.files[0]) usePicture(e.dataTransfer.files[0]);
+});
+$('new').addEventListener('click', () => { f.seed.value = newSeed(); apply(); });
+$('dice').addEventListener('click', () => { f.seed.value = newSeed(); apply(); });
+$('reset').addEventListener('click', () => { fill({ seed: Number(f.seed.value) }); apply(); });
+$('copy').addEventListener('click', async e => {
+  const label = e.currentTarget.querySelector('.label'), text = JSON.stringify(settings(), null, 2);
+  try { await navigator.clipboard.writeText(text); label.textContent = '¡Copiada!'; }
+  catch { prompt('Copia la configuración:', text); }
+  setTimeout(() => { label.textContent = 'Copiar configuración'; }, 1500);
+});
+$('save').addEventListener('click', () => canvas.toBlob(blob => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${picture ? picture.file.name.replace(/\.[^.]+$/, '') : 'cuevas-del-pino'}-${piece.seed}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}));
+
+const ambience = createAmbience();
+let soundWanted = false;   // what the user chose; the sound pauses while they are away
+$('sound').addEventListener('click', e => {
+  soundWanted = ambience.toggle();
+  e.currentTarget.querySelector('.label').textContent = soundWanted ? 'Silencio' : 'Sonido';
+  e.currentTarget.setAttribute('aria-pressed', String(soundWanted));
+});
+// Away from the page (another tab, another app, the phone locked): silence.
+const away = () => { if (ambience.on) ambience.stop(); };
+const back = () => { if (soundWanted && !document.hidden && document.hasFocus()) ambience.start(); };
+document.addEventListener('visibilitychange', () => (document.hidden ? away() : back()));
+addEventListener('blur', away);
+addEventListener('focus', back);
+addEventListener('pagehide', away);
+
+// A new stage size draws again. Small height changes (a mobile address bar
+// showing or hiding) are absorbed by the CSS cover instead.
+let resizeTimer = null;
+new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const next = frameSize();
+    if (Math.abs(next.width - size.width) < 4 && Math.abs(next.height - size.height) < size.height * 0.15) return;
+    size = next;
+    if (picture) usePicture(picture.file); else apply();
+  }, 250);
+}).observe($('stage'));
+
+showMode();
+piece.start();
+updateToggle();
+</script>
+</body>
+</html>

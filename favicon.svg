@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Cuevas del Pino logo: lavender palm on a yellow sun. -->
+  <circle cx="32" cy="32" r="31" fill="#f8d81f"/>
+  <g fill="#9b9ecf">
+    <path d="M28.5 61 Q29.5 44 30.2 29 h3.6 Q34.5 44 35.5 61 Z"/>
+    <g id="half">
+      <path d="M32 30 C21 22 9 27 5 45 C12 36 21 33.5 32 34 Z"/>
+      <path d="M32 28 C24 15 12 13 4 21 C14 20.5 23 24 31.5 33 Z"/>
+      <path d="M32 27 C30 14 24 7 14 4 C21 11 26 19 28.5 31 Z"/>
+    </g>
+    <use href="#half" transform="translate(64 0) scale(-1 1)"/>
+    <path d="M29.5 29 C27.5 18 29 9 33 3 C36 11 36.5 20 34.5 29 Z"/>
+  </g>
+</svg>
